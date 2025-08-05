@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Enhanced Alarm with Voice Reminder</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 min-h-screen flex flex-col items-center py-8">
+
+  <div class="w-full max-w-xl bg-white shadow-xl rounded-lg p-8 space-y-6">
+    <h1 class="text-2xl font-bold text-center mb-4">Alarm with Voice Reminder – Enhanced</h1>
+
+    <!-- Settings -->
+    <div class="border-b pb-4 mb-4">
+      <h2 class="font-semibold text-lg mb-2">Settings</h2>
+
+      <div class="flex flex-wrap gap-6 items-end">
+
+        <!-- Alarm Sound Selection -->
+        <div>
+          <label class="block font-medium text-sm mb-1">Alarm Sound</label>
+          <select id="alarm-sound-select" class="border px-2 py-1 rounded">
+            <option value="gentle">Gentle Glockenspiel (default)</option>
+            <option value="chime">Soft Chime</option>
+            <option value="custom">Custom (upload)</option>
+          </select>
+          <input type="file" id="alarm-sound-file" accept="audio/*" class="mt-2 hidden">
+        </div>
+
+        <!-- Notification Toggles -->
+        <div class="flex flex-col gap-1">
+          <label class="inline-flex items-center gap-2">
+            <input id="notifications-enabled" type="checkbox" checked class="accent-blue-600">
+            Browser Notifications
+          </label>
+          <label class="inline-flex items-center gap-2">
+            <input id="sound-enabled" type="checkbox" checked class="accent-blue-600">
+            Play Alarm Sound
+          </label>
+          <label class="inline-flex items-center gap-2">
+            <input id="speech-enabled" type="checkbox" checked class="accent-blue-600">
+            Voice Announcement
+          </label>
+        </div>
+
+        <!-- Export/Import -->
+        <div class="flex flex-col gap-1">
+          <button id="export-btn" class="bg-blue-500 text-white px-2 py-1 rounded text-sm">Export Reminders</button>
+          <label class="cursor-pointer bg-gray-200 hover:bg-gray-300 rounded px-2 py-1 text-sm mt-1 text-center">
+            Import
+            <input type="file" id="import-btn" accept="application/json" class="hidden">
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <!-- Reminder Entry Form -->
+    <form id="reminder-form" class="space-y-4">
+      <div class="flex gap-4">
+        <div class="grow">
+          <label class="block font-medium mb-1">Date & Time</label>
+          <input id="reminder-datetime" type="datetime-local" required class="w-full border border-gray-300 rounded px-3 py-2">
+        </div>
+        <div>
+          <label class="block font-medium mb-1">&nbsp;</label>
+          <label class="inline-flex items-center gap-2">
+            <input id="repeat-daily" type="checkbox" class="accent-blue-600">
+            Repeat Daily
+          </label>
+        </div>
+      </div>
+      <div>
+        <label class="block font-medium mb-1">Reminder Message (max 160 chars)</label>
+        <textarea id="reminder-message" rows="2" maxlength="160"
+          class="w-full border border-gray-300 rounded px-3 py-2 resize-none"
+          placeholder="Type your reminder..."></textarea>
+        <div class="text-xs text-gray-500 mt-1">
+          <span id="char-count">0</span>/160
+        </div>
+      </div>
+      <button type="submit"
+        class="w-full bg-blue-600 text-white py-2 rounded font-semibold transition hover:bg-blue-700 text-lg">Set Reminder</button>
+    </form>
+
+    <!-- Upcoming Reminders -->
+    <div>
+      <h2 class="text-xl font-bold mb-2">Upcoming Reminders</h2>
+      <ul id="upcoming-reminders" class="space-y-2"></ul>
+    </div>
+
+    <!-- Past Reminders -->
+    <div>
+      <h2 class="text-xl font-bold mb-2">Past Reminders</h2>
+      <ul id="past-reminders" class="space-y-2"></ul>
+    </div>
+  </div>
+
+  <!-- Alarm Modal (hidden by default) -->
+  <div id="alarm-modal" class="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 z-50 hidden">
+    <div class="bg-white rounded-lg shadow-xl p-8 max-w-sm flex flex-col items-center space-y-4">
+      <div class="text-2xl font-bold text-red-600 mb-2">⏰ Reminder!</div>
+      <div id="alarm-message" class="text-lg text-center"></div>
+      <div id="repeat-info" class="text-xs text-gray-500"></div>
+      <div class="flex gap-2 mt-4 flex-wrap justify-center">
+        <button id="dismiss-btn" class="bg-green-600 text-white px-4 py-2 rounded font-bold hover:bg-green-700">Dismiss</button>
+        <div class="relative">
+          <button id="snooze-btn" class="bg-yellow-500 text-white px-4 py-2 rounded font-bold hover:bg-yellow-600">Snooze</button>
+          <select id="snooze-interval" class="absolute z-10 top-0 left-0 w-full h-full opacity-0 cursor-pointer">
+            <option value="5">5 min</option>
+            <option value="10" selected>10 min</option>
+            <option value="15">15 min</option>
+            <option value="30">30 min</option>
+          </select>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Alarm Audio elements -->
+  <audio id="alarm-audio-gentle" preload="auto">
+    <source src="data:audio/wav;base64,UklGRmQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YVoAAABt2wAAALebAAB5lAAAcpQAAGKTAAB5jwAAlIwAAEyMAACTiQAAY4kAAEWFAABGhgAAJ4kAABGJAACQggAAL4ZAAByiQAAZZEAAG+QAABklQAAmpsAAK6jAAC5qwAAspwAAL+wAACjmwAAhpMAALiYAACbamQAhJ8AAJObAACmjAABkqUAAI6kAAC3kAAAiKMAAHmbAABwkAAArqgAAFMgAACdkAAAjpwAAkKYAAKOrAABIggAANNsAAAD///8AAAA=" type="audio/wav">
+  </audio>
+  <audio id="alarm-audio-chime" preload="auto">
+    <source src="data:audio/wav;base64,UklGRp4AAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YY4AAABvNwAADc3Nzd1HDOD08marXnbEkSkvKDExw3Y3AN2bh7wA+NjUEuAUx0b4EYk6aoA9twetDwAwhxGhHyBP3xq6Z94B2wXSuh4KUQkx9XWa7W1veM5BQzwBwt8DdAAEFPRK9V4AzXpXuqb0vnvP7qSgi0IvID88zpzqA49h0mkrklQDAS4mIXHTv/+CSKhxKjjk4/Q==" type="audio/wav">
+  </audio>
+  <audio id="alarm-audio-custom" preload="auto"></audio>
+
+  <script>
+    // Quick alias helpers
+    const $ = s => document.querySelector(s);
+
+    // Data storage keys
+    const UPCOMING_KEY = 'alarm_reminders_upcoming';
+    const PAST_KEY = 'alarm_reminders_past';
+    const SETTINGS_KEY = 'alarm_reminders_settings';
+
+    // State and default settings
+    let settings = {
+      notifications: true,
+      sound: true,
+      speech: true,
+      soundType: "gentle",
+      customSound: null // base64 src or null
+    };
+
+    function guid() {
+      return Math.random().toString(36).slice(2, 10) + Date.now();
+    }
+
+    // --- Persist/Restore Settings ---
+    function loadSettings() {
+      settings = {...settings, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')};
+      // Apply UI based on settings
+      $('#notifications-enabled').checked = settings.notifications;
+      $('#sound-enabled').checked = settings.sound;
+      $('#speech-enabled').checked = settings.speech;
+      $('#alarm-sound-select').value = settings.soundType;
+    }
+    function saveSettings() {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    }
+
+    // --- Alarm Sound load ---
+    $('#alarm-sound-select').addEventListener('change', e => {
+      settings.soundType = e.target.value;
+      saveSettings();
+      if (settings.soundType === "custom") {
+        $('#alarm-sound-file').click();
+      }
+    });
+
+    $('#alarm-sound-file').addEventListener('change', e => {
+      const file = e.target.files[0];
+      if (file) {
+        const reader = new FileReader();
+        reader.onload = ev => {
+          $('#alarm-audio-custom').src = ev.target.result;
+          settings.customSound = ev.target.result;
+          saveSettings();
+        };
+        reader.readAsDataURL(file);
+      }
+    });
+
+    // Settings toggles
+    $('#notifications-enabled').onchange = e => {
+      settings.notifications = e.target.checked;
+      saveSettings();
+    };
+    $('#sound-enabled').onchange = e => {
+      settings.sound = e.target.checked;
+      saveSettings();
+    };
+    $('#speech-enabled').onchange = e => {
+      settings.speech = e.target.checked;
+      saveSettings();
+    };
+
+    // --- Export/Import ---
+    $('#export-btn').onclick = () => {
+      const upcoming = JSON.parse(localStorage.getItem(UPCOMING_KEY) || '[]');
+      const past = JSON.parse(localStorage.getItem(PAST_KEY) || '[]');
+      const data = JSON.stringify({upcoming, past});
+      const blob = new Blob([data], {type: 'application/json'});
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `reminders-backup-${Date.now()}.json`;
+      a.click();
+    };
+    $('#import-btn').addEventListener('change', e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        try {
+          const {upcoming, past} = JSON.parse(ev.target.result);
+          if (Array.isArray(upcoming) && Array.isArray(past)) {
+            localStorage.setItem(UPCOMING_KEY, JSON.stringify(upcoming));
+            localStorage.setItem(PAST_KEY, JSON.stringify(past));
+            renderReminders();
+            scheduleNextAlarm();
+            alert("Reminders imported!");
+            e.target.value = '';
+          } else throw "";
+        } catch {
+          alert("Invalid import file!");
+          e.target.value = '';
+        }
+      };
+      reader.readAsText(file);
+    });
+
+    // -- Message char count live
+    $('#reminder-message').addEventListener('input', e => {
+      $('#char-count').textContent = e.target.value.length;
+    });
+
+    // -------- Reminder Storage & List Display ----------
+    function loadReminders() {
+      return {
+        upcoming: JSON.parse(localStorage.getItem(UPCOMING_KEY) || '[]'),
+        past: JSON.parse(localStorage.getItem(PAST_KEY) || '[]')
+      };
+    }
+    function saveReminders({upcoming, past}) {
+      localStorage.setItem(UPCOMING_KEY, JSON.stringify(upcoming));
+      localStorage.setItem(PAST_KEY, JSON.stringify(past));
+    }
+    function addUpcoming(rem) {
+      let {upcoming, past} = loadReminders();
+      upcoming.push(rem);
+      saveReminders({upcoming, past});
+    }
+    function moveToPast(remId, missed=false) {
+      let {upcoming, past} = loadReminders();
+      const idx = upcoming.findIndex(r => r.id === remId);
+      if (idx !== -1) {
+        const rem = upcoming.splice(idx, 1)[0];
+        rem.dismissed = !missed;
+        rem.missed = !!missed;
+        rem.firedAt = Date.now();
+        past.push(rem);
+        saveReminders({upcoming, past});
+      }
+    }
+    function clearUpcoming(remId) {
+      let {upcoming, past} = loadReminders();
+      upcoming = upcoming.filter(r => r.id !== remId);
+      saveReminders({upcoming, past});
+    }
+
+    function clearPast(remId) {
+      let {upcoming, past} = loadReminders();
+      past = past.filter(r => r.id !== remId);
+      saveReminders({upcoming, past});
+    }
+
+    function formatDT(dt) {
+      const d = new Date(dt);
+      return d.toLocaleString();
+    }
+
+    // -- Form Submission / New Reminder
+    $('#reminder-form').addEventListener('submit', async e => {
+      e.preventDefault();
+
+      if (settings.notifications && Notification.permission !== "granted") {
+        const perm = await Notification.requestPermission();
+        if (perm !== "granted") {
+          alert('Please allow notifications!');
+          return;
+        }
+      }
+
+      const dt = $('#reminder-datetime').value;
+      const msg = $('#reminder-message').value.trim().slice(0, 160);
+      const repeat = $('#repeat-daily').checked;
+      if (!dt || !msg) {
+        alert('Fill both date/time and message!');
+        return;
+      }
+      const time = new Date(dt).getTime();
+      if (isNaN(time) || time < Date.now()) {
+        alert('Set a future date/time!');
+        return;
+      }
+      const rem = { 
+        id: guid(),
+        time,
+        message: msg,
+        created: Date.now(),
+        snoozed: false,
+        repeatDaily: repeat,
+        missed: false
+      };
+      addUpcoming(rem);
+      renderReminders();
+      $('#reminder-form').reset();
+      $('#char-count').textContent = '0';
+      scheduleNextAlarm();
+    });
+
+    // --- Render reminders to the UI ---
+    function renderReminders() {
+      const {upcoming, past} = loadReminders();
+      // Upcoming reminders
+      const ulist = $('#upcoming-reminders');
+      ulist.innerHTML = '';
+      if (upcoming.length) {
+        upcoming.sort((a,b) => a.time - b.time).forEach(rem => {
+          // Color: snoozed=yellow, scheduled=default, missed=red
+          let color = rem.snoozed ? "bg-yellow-100 border-yellow-400" : "bg-blue-50 border-blue-200";
+          if (rem.time < Date.now() - 60000) // grace: 1 min
+            color = "bg-red-100 border-red-500";
+          let repeatTxt = rem.repeatDaily ? `<span class="bg-indigo-500 text-white px-2 py-1 rounded text-xs ml-2">Repeats</span>` : "";
+          ulist.innerHTML += `<li class="border-l-4 ${color} rounded p-3 flex flex-col gap-1">
+            <div>
+              <span class="font-bold text-lg">${formatDT(rem.time)}</span>
+              ${repeatTxt}
+            </div>
+            <div class="text-gray-700">${rem.message}</div>
+            ${rem.snoozed ? '<span class="text-xs text-yellow-900 font-semibold mt-1">Snoozed</span>' : ''}
+            ${rem.time < Date.now() - 60000 ? '<span class="text-xs text-red-700 font-bold">Missed</span>' : ''}
+          </li>`;
+        });
+      } else {
+        ulist.innerHTML = '<li class="text-gray-400">No upcoming reminders.</li>';
+      }
+      // Past reminders
+      const plist = $('#past-reminders');
+      plist.innerHTML = '';
+      if (past.length) {
+        plist.innerHTML = "";
+        past.sort((a,b) => b.firedAt - a.firedAt).forEach(rem => {
+          let col = rem.missed ? "text-red-700 font-bold" : "text-gray-700";
+          let repeatTxt = rem.repeatDaily ? '<span class="bg-indigo-500 text-white px-2 py-1 rounded text-xs ml-2">Repeats</span>' : "";
+          plist.innerHTML += `<li class="bg-gray-100 rounded p-3 flex justify-between items-center gap-2 flex-wrap">
+          <div>
+            <div class="font-bold ${col}">${formatDT(rem.time)} ${repeatTxt}</div>
+            <div class="text-gray-700 max-w-xs">${rem.message}</div>
+            ${rem.snoozed ? '<span class="text-xs text-yellow-900 font-semibold">Snoozed</span>' : ''}
+            ${rem.missed ? '<span class="text-xs text-red-700 font-bold ml-2">Missed</span>' : ''}
+          </div>
+          <button class="reuse-btn bg-blue-500 text-white rounded px-3 py-1 font-semibold hover:bg-blue-700" data-msg="${encodeURIComponent(rem.message)}">Re-use</button>
+          </li>`;
+        });
+        plist.querySelectorAll('.reuse-btn').forEach(btn => {
+          btn.onclick = (ev) => {
+            $('#reminder-message').value = decodeURIComponent(btn.dataset.msg);
+            $('#char-count').textContent = $('#reminder-message').value.length;
+            $('#reminder-message').focus();
+          };
+        });
+      } else {
+        plist.innerHTML = '<li class="text-gray-400">No past reminders yet.</li>';
+      }
+    }
+
+    // --- ALARM logic: TTS, sound, snooze ---
+    let alarmTimer = null, ttsInterval = null, missedWatch = null;
+    let currentReminder = null;
+    function getSoundEl() {
+      if (settings.soundType === "gentle") return $('#alarm-audio-gentle');
+      if (settings.soundType === "chime") return $('#alarm-audio-chime');
+      if (settings.soundType === "custom" && settings.customSound) {
+        $('#alarm-audio-custom').src = settings.customSound;
+        return $('#alarm-audio-custom');
+      }
+      return $('#alarm-audio-gentle');
+    }
+    function playAlarm() {
+      if (!settings.sound) return;
+      let el = getSoundEl();
+      el.currentTime = 0;
+      el.play();
+    }
+    function stopAlarm() {
+      let el = getSoundEl();
+      el.pause();
+      el.currentTime = 0;
+      if (ttsInterval) clearInterval(ttsInterval);
+      ttsInterval = null;
+      window.speechSynthesis.cancel();
+    }
+    function speak(msg) {
+      if (!settings.speech) return;
+      if ('speechSynthesis' in window) {
+        const utter = new SpeechSynthesisUtterance(msg);
+        utter.rate = 1.0; utter.pitch = 1.2; utter.volume = 1.0;
+        window.speechSynthesis.speak(utter);
+      }
+    }
+    function showAlarm(rem) {
+      $('#alarm-message').textContent = rem.message;
+      $('#alarm-modal').classList.remove('hidden');
+      $('#repeat-info').textContent = rem.repeatDaily ? "This reminder repeats daily." : "";
+      playAlarm();
+      speak(rem.message);
+      ttsInterval = setInterval(() => { playAlarm(); speak(rem.message); }, 10000);
+    }
+    function hideAlarm() {
+      $('#alarm-modal').classList.add('hidden');
+      stopAlarm();
+    }
+    $('#dismiss-btn').onclick = () => {
+      hideAlarm();
+      if (currentReminder && currentReminder.repeatDaily) {
+        // create next day's reminder
+        let next = {...currentReminder};
+        next.time += 24*60*60*1000;
+        next.snoozed = false;
+        next.id = guid(); // new id
+        addUpcoming(next);
+      }
+      moveToPast(currentReminder.id, false);
+      currentReminder = null;
+      renderReminders();
+      scheduleNextAlarm();
+    };
+    $('#snooze-btn').onclick = () => {
+      hideAlarm();
+      let min = parseInt($('#snooze-interval').value,10)||10;
+      let rem = {...currentReminder};
+      rem.time = Date.now() + min*60*1000;
+      rem.snoozed = true;
+      clearUpcoming(currentReminder.id);
+      addUpcoming(rem);
+      currentReminder = null;
+      renderReminders();
+      scheduleNextAlarm();
+    };
+    // Snooze interval switch sets focus to button so accidental double click doesn't occur
+    $('#snooze-interval').onchange = () => { $('#snooze-btn').focus(); };
+
+    // --- Scheduling next alarm ---
+    function scheduleNextAlarm() {
+      if (alarmTimer) clearTimeout(alarmTimer);
+      if (missedWatch) clearInterval(missedWatch);
+      let {upcoming} = loadReminders();
+      upcoming = upcoming.filter(r => r.time >= Date.now() - 60000); // missed ones not shown
+      if (!upcoming.length) return;
+      upcoming.sort((a,b) => a.time - b.time);
+      const next = upcoming[0];
+      const ms = next.time - Date.now();
+      if (ms > 0) {
+        alarmTimer = setTimeout(() => showNotificationAndAlarm(next), ms);
+        // Watch for missed reminder in case tab was inactive
+        missedWatch = setInterval(() => {
+          let {upcoming} = loadReminders();
+          const still = upcoming.find(r => r.id === next.id);
+          if (still && Date.now() > still.time + 60000) { // 1 min grace
+            moveToPast(still.id, true);
+            renderReminders();
+            scheduleNextAlarm();
+          }
+        }, 30000);
+      } else {
+        // Show if "missed" just now
+        showNotificationAndAlarm(next);
+      }
+    }
+
+    function showNotificationAndAlarm(rem) {
+      if (settings.notifications && 'Notification' in window && Notification.permission === "granted") {
+        let n = new Notification("Reminder", {
+          body: rem.message,
+          requireInteraction: true,
+          icon: "https://img.icons8.com/ios-glyphs/30/alarm.png"
+        });
+        n.onclick = () => { window.focus(); showAlarm(rem); currentReminder = rem; };
+      }
+      showAlarm(rem);
+      currentReminder = rem;
+    }
+
+    renderReminders();
+    loadSettings();
+    scheduleNextAlarm();
+
+    // Sync settings UI <-> code
+    $('#alarm-sound-select').onchange = e => {
+      settings.soundType = e.target.value;
+      saveSettings();
+      if (settings.soundType === "custom") $('#alarm-sound-file').click();
+    };
+
+    // On load, enable sound preview for selected
+    window.addEventListener('DOMContentLoaded', () => {
+      $('#alarm-sound-select').value = settings.soundType;
+      loadSettings();
+    });
+
+    // --- Page visibility fix for missed alarms ---
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        scheduleNextAlarm();
+      }
+    });
+
+    // Re-use from past reminders (delegated in renderReminders)
+  </script>
+</body>
+</html>
